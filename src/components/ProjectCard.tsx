@@ -5,6 +5,8 @@ import { GithubIcon } from "@/components/BrandIcons";
 
 interface ProjectCardProps {
   project: Project;
+  isHighlighted?: boolean;
+  onSelect?: () => void;
 }
 
 // Convert Google Drive, YouTube, or raw URLs into embeddable/playable formats
@@ -47,7 +49,7 @@ function formatVideoUrl(url?: string): { type: "iframe" | "video" | null; url: s
   };
 }
 
-export default function ProjectCard({ project }: ProjectCardProps) {
+export default function ProjectCard({ project, isHighlighted = true, onSelect }: ProjectCardProps) {
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
 
   const rawVideo = project.video_url || (
@@ -73,7 +75,28 @@ export default function ProjectCard({ project }: ProjectCardProps) {
 
   return (
     <>
-      <article className="group relative flex flex-col overflow-hidden rounded-2xl glass-card h-full">
+      <article
+        className={`group relative flex flex-col overflow-hidden rounded-2xl glass-card h-full transition-all duration-500 ${
+          isHighlighted
+            ? "border-cyan-400/60 shadow-[0_0_35px_rgba(6,182,212,0.25)] ring-1 ring-cyan-400/40"
+            : "border-white/5"
+        }`}
+      >
+        {/* Glowing top laser line when highlighted */}
+        {isHighlighted && (
+          <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_12px_rgba(6,182,212,1)] z-10 pointer-events-none" />
+        )}
+
+        {/* Direct click overlay when not highlighted */}
+        {!isHighlighted && (
+          <button
+            type="button"
+            onClick={onSelect}
+            className="absolute inset-0 z-30 w-full h-full cursor-pointer bg-transparent border-0 focus:outline-none"
+            aria-label={`Select ${project.title}`}
+          />
+        )}
+
         {/* Media container */}
         <div className="relative aspect-video w-full overflow-hidden border-b border-white/5 bg-slate-900">
           <img
@@ -82,6 +105,14 @@ export default function ProjectCard({ project }: ProjectCardProps) {
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+
+          {/* Active Highlight Badge */}
+          {isHighlighted && (
+            <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold rounded-full bg-slate-950/80 backdrop-blur-md text-cyan-300 border border-cyan-400/50 shadow-[0_0_12px_rgba(6,182,212,0.4)] pointer-events-none">
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+              FEATURED
+            </div>
+          )}
         </div>
 
         {/* Content */}

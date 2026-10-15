@@ -376,30 +376,108 @@ export default function Home() {
     ? projects
     : projects.filter(p => p.tags?.includes(selectedTag));
 
-  // Project carousel auto-advance (1 second)
-  const [carouselIndex, setCarouselIndex] = useState(0);
+  // ── 3-Card Carousel state & navigation ──────────────────────────────────
+  const [trackIndex, setTrackIndex] = useState(0);
+  const [isTransitioning, setIsTransitioning] = useState(true);
   const [isCarouselPaused, setIsCarouselPaused] = useState(false);
+  const touchStartX = useRef<number | null>(null);
+
+  const numProjects = filteredProjects.length;
+  const repeatCount = numProjects < 4 ? 5 : 3;
+  const middleSetOffset = Math.floor(repeatCount / 2) * numProjects;
+
+  // Build cloned array with stable keys
+  const repeatedProjects = React.useMemo(() => {
+    if (numProjects === 0) return [];
+    if (numProjects === 1) return [{ project: filteredProjects[0], key: `${filteredProjects[0].id}-single`, originalIndex: 0 }];
+    const list: { project: Project; key: string; originalIndex: number }[] = [];
+    for (let c = 0; c < repeatCount; c++) {
+      filteredProjects.forEach((proj, idx) => {
+        list.push({
+          project: proj,
+          key: `${proj.id}-copy-${c}-${idx}`,
+          originalIndex: idx,
+        });
+      });
+    }
+    return list;
+  }, [filteredProjects, numProjects, repeatCount]);
+
+  // Active project index (0 .. numProjects - 1)
+  const activeProjectIndex = numProjects > 0
+    ? ((trackIndex % numProjects) + numProjects) % numProjects
+    : 0;
+
+  // Initialize trackIndex when filter changes
+  useEffect(() => {
+    if (numProjects > 1) {
+      setIsTransitioning(false);
+      setTrackIndex(middleSetOffset);
+    } else {
+      setTrackIndex(0);
+    }
+  }, [selectedTag, numProjects, middleSetOffset]);
 
   const nextSlide = useCallback(() => {
-    if (filteredProjects.length === 0) return;
-    setCarouselIndex((prev) => (prev + 1) % filteredProjects.length);
-  }, [filteredProjects.length]);
+    if (numProjects <= 1) return;
+    setIsTransitioning(true);
+    setTrackIndex((prev) => prev + 1);
+  }, [numProjects]);
 
   const prevSlide = useCallback(() => {
-    if (filteredProjects.length === 0) return;
-    setCarouselIndex((prev) => (prev - 1 + filteredProjects.length) % filteredProjects.length);
-  }, [filteredProjects.length]);
+    if (numProjects <= 1) return;
+    setIsTransitioning(true);
+    setTrackIndex((prev) => prev - 1);
+  }, [numProjects]);
 
+  const goToProject = useCallback((targetIdx: number) => {
+    if (numProjects <= 1) return;
+    let diff = targetIdx - activeProjectIndex;
+    if (diff > numProjects / 2) diff -= numProjects;
+    if (diff < -numProjects / 2) diff += numProjects;
+    setIsTransitioning(true);
+    setTrackIndex((prev) => prev + diff);
+  }, [numProjects, activeProjectIndex]);
+
+  const goToTrackIndex = useCallback((targetTrackIndex: number) => {
+    if (numProjects <= 1) return;
+    setIsTransitioning(true);
+    setTrackIndex(targetTrackIndex);
+  }, [numProjects]);
+
+  const handleTransitionEnd = useCallback(() => {
+    if (numProjects <= 1) return;
+    const minSafe = numProjects;
+    const maxSafe = (repeatCount - 1) * numProjects;
+
+    if (trackIndex < minSafe || trackIndex >= maxSafe) {
+      const normalized = middleSetOffset + activeProjectIndex;
+      setIsTransitioning(false);
+      setTrackIndex(normalized);
+    }
+  }, [numProjects, repeatCount, trackIndex, middleSetOffset, activeProjectIndex]);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0].clientX;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX.current === null) return;
+    const touchEndX = e.changedTouches[0].clientX;
+    const deltaX = touchStartX.current - touchEndX;
+    if (Math.abs(deltaX) > 40) {
+      if (deltaX > 0) nextSlide();
+      else prevSlide();
+    }
+    touchStartX.current = null;
+  };
+
+  // Autoplay
   useEffect(() => {
-    if (isCarouselPaused || filteredProjects.length <= 1) return;
+    if (isCarouselPaused || numProjects <= 1) return;
     const interval = setInterval(nextSlide, 5000);
     return () => clearInterval(interval);
-  }, [nextSlide, isCarouselPaused, filteredProjects.length]);
-
-  // Reset carousel index when filter changes
-  useEffect(() => {
-    setCarouselIndex(0);
-  }, [selectedTag]);
+  }, [nextSlide, isCarouselPaused, numProjects]);
 
   return (
     <div className="flex flex-col min-h-screen text-white bg-transparent font-sans selection:bg-cyan-500/20 relative overflow-hidden">
@@ -679,65 +757,102 @@ export default function Home() {
               </div>
             ) : filteredProjects.length > 0 ? (
               <ScrollReveal variant="fadeInUp" delay={200}>
-                <div
-                  className="relative max-w-2xl mx-auto"
-                  onMouseEnter={() => setIsCarouselPaused(true)}
-                  onMouseLeave={() => setIsCarouselPaused(false)}
-                >
-                  {/* Carousel viewport */}
-                  <div className="overflow-hidden rounded-2xl">
-                    <div
-                      className="flex will-change-transform"
-                      style={{
-                        transform: `translateX(-${carouselIndex * 100}%)`,
-                        transition: 'transform 800ms cubic-bezier(0.25, 1, 0.5, 1)',
-                      }}
+                {numProjects === 1 ? (
+                  // Single Project Centered Highlight
+                  <div className="max-w-2xl mx-auto px-4">
+                    <ProjectCard project={filteredProjects[0]} isHighlighted={true} />
+                  </div>
+                ) : (
+                  // 3-Card Continuous Sliding Carousel (Center Highlighted, Sides Shadowed)
+                  <div
+                    className="relative w-full max-w-7xl mx-auto"
+                    onMouseEnter={() => setIsCarouselPaused(true)}
+                    onMouseLeave={() => setIsCarouselPaused(false)}
+                    onTouchStart={handleTouchStart}
+                    onTouchEnd={handleTouchEnd}
+                  >
+                    {/* Carousel Viewport — tight gaps, same-size cards */}
+                    <div className="overflow-hidden py-6 px-0 [--slide-w:78%] sm:[--slide-w:48%] lg:[--slide-w:34%]">
+                      <div
+                        className="flex will-change-transform items-stretch"
+                        style={{
+                          transform: `translateX(calc((50% - var(--slide-w) / 2) - ${trackIndex} * var(--slide-w)))`,
+                          transition: isTransitioning ? 'transform 650ms cubic-bezier(0.25, 1, 0.5, 1)' : 'none',
+                        }}
+                        onTransitionEnd={(e) => {
+                          if (e.target !== e.currentTarget) return;
+                          handleTransitionEnd();
+                        }}
+                      >
+                        {repeatedProjects.map((item, idx) => {
+                          const isHighlighted = idx === trackIndex;
+                          return (
+                            <div
+                              key={item.key}
+                              style={{
+                                flex: '0 0 var(--slide-w)',
+                                width: 'var(--slide-w)',
+                              }}
+                              className={`px-1.5 sm:px-2 transition-all duration-500 ease-out select-none ${
+                                isHighlighted
+                                  ? 'opacity-100 z-20 relative'
+                                  : 'opacity-50 hover:opacity-70 z-10 cursor-pointer relative'
+                              }`}
+                            >
+                              <ProjectCard
+                                project={item.project}
+                                isHighlighted={isHighlighted}
+                                onSelect={() => goToTrackIndex(idx)}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Navigation Arrows */}
+                    <button
+                      onClick={prevSlide}
+                      className="absolute left-1 sm:left-3 md:left-6 top-1/2 -translate-y-1/2 z-40 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-slate-900/90 border border-white/20 text-white hover:text-cyan-300 hover:bg-cyan-500/20 hover:border-cyan-400/60 transition-all flex items-center justify-center backdrop-blur-md shadow-2xl hover:scale-110 active:scale-95 cursor-pointer"
+                      aria-label="Previous project"
                     >
-                      {filteredProjects.map((project) => (
-                        <div key={project.id} className="w-full flex-shrink-0 px-2">
-                          <ProjectCard project={project} />
+                      <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
+                    </button>
+                    <button
+                      onClick={nextSlide}
+                      className="absolute right-1 sm:right-3 md:right-6 top-1/2 -translate-y-1/2 z-40 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-slate-900/90 border border-white/20 text-white hover:text-cyan-300 hover:bg-cyan-500/20 hover:border-cyan-400/60 transition-all flex items-center justify-center backdrop-blur-md shadow-2xl hover:scale-110 active:scale-95 cursor-pointer"
+                      aria-label="Next project"
+                    >
+                      <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
+                    </button>
+
+                    {/* Dot Indicators & Counter */}
+                    <div className="flex flex-col items-center justify-center gap-3 mt-6">
+                      {/* Blue Indicator Dots */}
+                      <div className="flex items-center gap-2">
+                        {filteredProjects.map((_, idx) => (
+                          <button
+                            key={idx}
+                            onClick={() => goToProject(idx)}
+                            className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                              idx === activeProjectIndex
+                                ? "w-8 bg-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.6)]"
+                                : "w-2 bg-white/20 hover:bg-white/40"
+                            }`}
+                            aria-label={`Go to project ${idx + 1}`}
+                          />
+                        ))}
+                      </div>
+
+                      {/* Number counter placed underneath the dots in a separate row */}
+                      {filteredProjects.length > 2 && (
+                        <div className="text-[11px] font-mono text-cyan-400/90 bg-cyan-500/10 border border-cyan-500/20 px-3 py-0.5 rounded-full font-bold shadow-sm">
+                          {String(activeProjectIndex + 1).padStart(2, '0')} / {String(filteredProjects.length).padStart(2, '0')}
                         </div>
-                      ))}
+                      )}
                     </div>
                   </div>
-
-                  {/* Navigation Arrows */}
-                  {filteredProjects.length > 1 && (
-                    <>
-                      <button
-                        onClick={prevSlide}
-                        className="absolute left-1 sm:-left-5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/90 border border-white/15 text-white hover:bg-cyan-500/20 hover:border-cyan-500/30 transition-all flex items-center justify-center backdrop-blur-md shadow-lg"
-                        aria-label="Previous project"
-                      >
-                        <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
-                      </button>
-                      <button
-                        onClick={nextSlide}
-                        className="absolute right-1 sm:-right-5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900/90 border border-white/15 text-white hover:bg-cyan-500/20 hover:border-cyan-500/30 transition-all flex items-center justify-center backdrop-blur-md shadow-lg"
-                        aria-label="Next project"
-                      >
-                        <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
-                      </button>
-                    </>
-                  )}
-
-                  {/* Dot Indicators */}
-                  {filteredProjects.length > 1 && (
-                    <div className="flex items-center justify-center gap-2 mt-6">
-                      {filteredProjects.map((_, idx) => (
-                        <button
-                          key={idx}
-                          onClick={() => setCarouselIndex(idx)}
-                          className={`h-1.5 rounded-full transition-all duration-300 ${idx === carouselIndex
-                            ? "w-6 bg-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.4)]"
-                            : "w-1.5 bg-white/20 hover:bg-white/40"
-                            }`}
-                          aria-label={`Go to project ${idx + 1}`}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
+                )}
               </ScrollReveal>
             ) : (
               <div className="text-center py-20 text-slate-500 font-mono text-sm">
