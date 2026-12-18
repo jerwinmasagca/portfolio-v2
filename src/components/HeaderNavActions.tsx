@@ -55,15 +55,22 @@ export default function HeaderNavActions() {
   useEffect(() => {
     fetchProfileSettings();
 
-    // Listen for storage events (e.g. if updated in admin tab)
+    // Listen for same-tab admin updates & cross-tab storage updates
     const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === "sim_profile") {
+      if (e.key === "sim_profile" || e.key === "portfolio_cache_version") {
         fetchProfileSettings();
       }
     };
+    const handleCacheUpdate = () => {
+      fetchProfileSettings();
+    };
 
     window.addEventListener("storage", handleStorageChange);
-    return () => window.removeEventListener("storage", handleStorageChange);
+    window.addEventListener("portfolio-cache-updated", handleCacheUpdate);
+    return () => {
+      window.removeEventListener("storage", handleStorageChange);
+      window.removeEventListener("portfolio-cache-updated", handleCacheUpdate);
+    };
   }, []);
 
   const handleCvClick = (e: React.MouseEvent) => {
@@ -98,8 +105,12 @@ export default function HeaderNavActions() {
       }
     }
 
-    // Direct HTTP/HTTPS or relative URL
-    window.open(resumeUrl, "_blank", "noopener,noreferrer");
+    // Direct HTTP/HTTPS or relative URL — append fresh timestamp so browser always opens the latest PDF
+    const cleanUrl = resumeUrl.split("?")[0];
+    const freshUrl = cleanUrl.startsWith("http")
+      ? `${cleanUrl}?v=${Date.now()}`
+      : resumeUrl;
+    window.open(freshUrl, "_blank", "noopener,noreferrer");
   };
 
   return (

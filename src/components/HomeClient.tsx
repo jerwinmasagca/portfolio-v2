@@ -170,17 +170,13 @@ export default function HomeClient({ initialData }: { initialData: InitialPortfo
     if (!cachedEducation) writeCache(CACHE_KEYS.education, initialData.education);
     if (!cachedSkills) writeCache(CACHE_KEYS.skills, initialData.skills);
 
-    // ── Phase 2: Check if ALL caches are still fresh — skip network entirely ─
+    // ── Phase 2: Check if ALL caches are still fresh — skip initial network ─
     const allFresh =
       isCacheFresh(CACHE_KEYS.profile) &&
       isCacheFresh(CACHE_KEYS.projects) &&
       isCacheFresh(CACHE_KEYS.experiences) &&
       isCacheFresh(CACHE_KEYS.education) &&
       isCacheFresh(CACHE_KEYS.skills);
-
-    if (allFresh) {
-      return;
-    }
 
     // ── Phase 3: Background refresh from Supabase ────────────────────────
     async function refreshFromSupabase() {
@@ -196,16 +192,15 @@ export default function HomeClient({ initialData }: { initialData: InitialPortfo
       if (profileResult.status === "fulfilled" && !profileResult.value.error && profileResult.value.data) {
         const pData = profileResult.value.data;
         const merged = mergeProfile(pData, profile);
-        if (!cachedProfile?.data || dataChanged(cachedProfile.data, merged)) {
-          // If the avatar URL changed, preload the new image before updating state
-          // so the browser already has it cached and the swap is instant (no flash)
+        const latestCachedProfile = readCache<ProfileSettings>(CACHE_KEYS.profile);
+        if (!latestCachedProfile?.data || dataChanged(latestCachedProfile.data, merged)) {
           const newAvatarUrl = merged.avatar_url;
-          const currentAvatarUrl = cachedProfile?.data?.avatar_url || profile.avatar_url;
+          const currentAvatarUrl = latestCachedProfile?.data?.avatar_url || profile.avatar_url;
           if (newAvatarUrl && newAvatarUrl !== currentAvatarUrl) {
             const preload = new window.Image();
             preload.src = newAvatarUrl;
             preload.onload = () => setProfile(merged);
-            preload.onerror = () => setProfile(merged); // still update on error
+            preload.onerror = () => setProfile(merged);
           } else {
             setProfile(merged);
           }
@@ -216,51 +211,65 @@ export default function HomeClient({ initialData }: { initialData: InitialPortfo
       // Process Projects
       if (projectsResult.status === "fulfilled" && !projectsResult.value.error && projectsResult.value.data?.length) {
         const fresh = projectsResult.value.data;
-        if (!cachedProjects?.data || dataChanged(cachedProjects.data, fresh)) {
+        const latestCached = readCache<Project[]>(CACHE_KEYS.projects);
+        if (!latestCached?.data || dataChanged(latestCached.data, fresh)) {
           setProjects(fresh);
         }
         writeCache(CACHE_KEYS.projects, fresh);
-      } else if (!cachedProjects?.data?.length) {
-        setProjects(FALLBACK_PROJECTS);
       }
 
       // Process Experiences
       if (experiencesResult.status === "fulfilled" && !experiencesResult.value.error && experiencesResult.value.data?.length) {
         const fresh = experiencesResult.value.data;
-        if (!cachedExperiences?.data || dataChanged(cachedExperiences.data, fresh)) {
+        const latestCached = readCache<Experience[]>(CACHE_KEYS.experiences);
+        if (!latestCached?.data || dataChanged(latestCached.data, fresh)) {
           setExperiences(fresh);
         }
         writeCache(CACHE_KEYS.experiences, fresh);
-      } else if (!cachedExperiences?.data?.length) {
-        setExperiences(FALLBACK_EXPERIENCES);
       }
 
       // Process Education
       if (educationResult.status === "fulfilled" && !educationResult.value.error && educationResult.value.data?.length) {
         const fresh = educationResult.value.data;
-        if (!cachedEducation?.data || dataChanged(cachedEducation.data, fresh)) {
+        const latestCached = readCache<Education[]>(CACHE_KEYS.education);
+        if (!latestCached?.data || dataChanged(latestCached.data, fresh)) {
           setEducationList(fresh);
         }
         writeCache(CACHE_KEYS.education, fresh);
-      } else if (!cachedEducation?.data?.length) {
-        setEducationList(FALLBACK_EDUCATION);
       }
 
       // Process Skills
       if (skillsResult.status === "fulfilled" && !skillsResult.value.error && skillsResult.value.data?.length) {
         const fresh = skillsResult.value.data;
-        if (!cachedSkills?.data || dataChanged(cachedSkills.data, fresh)) {
+        const latestCached = readCache<Skill[]>(CACHE_KEYS.skills);
+        if (!latestCached?.data || dataChanged(latestCached.data, fresh)) {
           setSkills(fresh);
         }
         writeCache(CACHE_KEYS.skills, fresh);
-      } else if (!cachedSkills?.data?.length) {
-        setSkills(FALLBACK_SKILLS);
       }
 
       setLoading(false);
     }
 
-    refreshFromSupabase();
+    if (!allFresh) {
+      refreshFromSupabase();
+    }
+
+    // Live-sync when admin panel saves in another tab or same tab
+    const handleStorageSync = (e: StorageEvent) => {
+      if (e.key === "portfolio_cache_version") {
+        refreshFromSupabase();
+      }
+    };
+    const handleEventSync = () => {
+      refreshFromSupabase();
+    };
+    window.addEventListener("storage", handleStorageSync);
+    window.addEventListener("portfolio-cache-updated", handleEventSync);
+    return () => {
+      window.removeEventListener("storage", handleStorageSync);
+      window.removeEventListener("portfolio-cache-updated", handleEventSync);
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
