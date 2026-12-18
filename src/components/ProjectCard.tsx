@@ -1,4 +1,7 @@
-import React, { useState } from "react";
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Project } from "@/lib/supabase";
 import { ExternalLink, Play, X } from "lucide-react";
 import { GithubIcon } from "@/components/BrandIcons";
@@ -73,6 +76,19 @@ function formatVideoUrl(url?: string): { type: "iframe" | "video" | null; url: s
 
 export default function ProjectCard({ project, isHighlighted = true, onSelect }: ProjectCardProps) {
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isVideoModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsVideoModalOpen(false);
+    };
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isVideoModalOpen]);
 
   const rawVideo = project.video_url || (
     project.image_url && (
@@ -190,75 +206,94 @@ export default function ProjectCard({ project, isHighlighted = true, onSelect }:
         </div>
       </article>
 
-      {/* Video Modal Popup */}
-      {isVideoModalOpen && videoSource && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 md:p-10 bg-slate-950/85 backdrop-blur-md animate-fadeIn"
-          onClick={() => setIsVideoModalOpen(false)}
-        >
+      {/* Video Modal Popup — portaled to document.body so carousel transform/overflow-hidden never clips it */}
+      {isVideoModalOpen && videoSource && typeof document !== "undefined" &&
+        createPortal(
           <div
-            className="relative w-full max-w-4xl rounded-3xl overflow-hidden border border-white/10 bg-slate-950 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 md:p-10 bg-slate-950/85 backdrop-blur-md animate-fadeIn"
+            onClick={() => setIsVideoModalOpen(false)}
           >
-            {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-slate-900/60">
-              <div className="flex items-center gap-2">
-                <Play className="w-4 h-4 text-cyan-400 fill-current" />
-                <h3 className="font-syne font-bold text-white text-base sm:text-lg truncate max-w-md sm:max-w-xl">
-                  {project.title} — Video Demo
-                </h3>
+            <div
+              className="relative w-full max-w-4xl rounded-3xl overflow-hidden border border-white/10 bg-slate-950 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-slate-900/60 gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Play className="w-4 h-4 text-cyan-400 fill-current flex-shrink-0" />
+                  <h3 className="font-syne font-bold text-white text-base sm:text-lg truncate">
+                    {project.title} — Video Demo
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {rawVideo && (
+                    <a
+                      href={rawVideo}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-mono text-slate-300 hover:text-white transition-colors"
+                      title="Open video in new tab"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Open</span>
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsVideoModalOpen(false)}
+                    className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                    aria-label="Close video modal"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
-              <button
-                onClick={() => setIsVideoModalOpen(false)}
-                className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
 
-            {/* Video Player (Google Drive / YouTube iframe or native video) */}
-            <div className="relative aspect-video w-full bg-black flex items-center justify-center">
-              {videoType === "iframe" ? (
-                <iframe
-                  src={videoSource}
-                  className="w-full h-full border-0"
-                  allow="autoplay; encrypted-media; fullscreen"
-                  allowFullScreen
-                />
-              ) : (
-                <video
-                  src={videoSource}
-                  controls
-                  autoPlay
-                  playsInline
-                  preload="auto"
-                  className="w-full h-full object-contain"
-                >
-                  <source src={videoSource} type="video/mp4" />
-                  <source src={videoSource} type="video/webm" />
-                  <source src={videoSource} type="video/ogg" />
-                  Your browser does not support the video tag.
-                </video>
-              )}
-            </div>
+              {/* Video Player (Google Drive / YouTube / Loom / Streamable iframe or native video) */}
+              <div className="relative aspect-video w-full bg-black flex items-center justify-center">
+                {videoType === "iframe" ? (
+                  <iframe
+                    src={videoSource}
+                    className="w-full h-full border-0"
+                    allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+                    allowFullScreen
+                    title={`${project.title} video demo`}
+                  />
+                ) : (
+                  <video
+                    src={videoSource}
+                    controls
+                    autoPlay
+                    playsInline
+                    preload="auto"
+                    className="w-full h-full object-contain"
+                  >
+                    <source src={videoSource} type="video/mp4" />
+                    <source src={videoSource} type="video/webm" />
+                    <source src={videoSource} type="video/ogg" />
+                    Your browser does not support the video tag.
+                  </video>
+                )}
+              </div>
 
-            {/* Footer with Description */}
-            <div className="p-5 border-t border-white/10 bg-slate-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-400">
-              <p className="line-clamp-2 max-w-xl leading-relaxed">{project.description}</p>
-              {project.project_url && (
-                <a
-                  href={project.project_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-4 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/20 font-bold transition-all text-center flex-shrink-0"
-                >
-                  Visit Live Site →
-                </a>
-              )}
+              {/* Footer with Description */}
+              <div className="p-5 border-t border-white/10 bg-slate-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-400">
+                <p className="line-clamp-2 max-w-xl leading-relaxed">{project.description}</p>
+                {project.project_url && (
+                  <a
+                    href={project.project_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/20 font-bold transition-all text-center flex-shrink-0"
+                  >
+                    Visit Live Site →
+                  </a>
+                )}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
 }
