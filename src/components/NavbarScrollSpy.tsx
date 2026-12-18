@@ -4,7 +4,8 @@ import React, { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { ChevronDown, Menu, X, Home, Briefcase, FileText, Cpu, Mail, Sparkles } from "lucide-react";
 import { GithubIcon, LinkedinIcon } from "@/components/BrandIcons";
-import { supabase } from "@/lib/supabase";
+import { supabase, ProfileSettings } from "@/lib/supabase";
+import { readCache, isCacheFresh, CACHE_KEYS } from "@/lib/cache";
 
 interface NavItem {
   id: string;
@@ -33,6 +34,13 @@ export default function NavbarScrollSpy() {
   const fetchProfileSettings = async () => {
     try {
       if (typeof window !== "undefined") {
+        const cached = readCache<ProfileSettings>(CACHE_KEYS.profile)?.data;
+        if (cached) {
+          if (cached.resume_url) setResumeUrl(cached.resume_url);
+          if (cached.github) setGithubUrl(cached.github);
+          if (cached.linkedin) setLinkedinUrl(cached.linkedin);
+          if (isCacheFresh(CACHE_KEYS.profile)) return;
+        }
         const simProfileStr = localStorage.getItem("sim_profile");
         if (simProfileStr) {
           try {
@@ -82,9 +90,11 @@ export default function NavbarScrollSpy() {
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, [isMobileOpen]);
 
-  // ScrollSpy listener
+  // ScrollSpy listener (rAF-throttled)
   useEffect(() => {
-    const handleScroll = () => {
+    let rafId: number | null = null;
+    const checkScroll = () => {
+      rafId = null;
       const scrollPosition = window.scrollY + 180; // offset threshold
 
       const sections = NAV_ITEMS.map((item) => {
@@ -102,16 +112,24 @@ export default function NavbarScrollSpy() {
       for (let i = sections.length - 1; i >= 0; i--) {
         const sec = sections[i];
         if (sec && scrollPosition >= sec.top) {
-          setActiveSection(sec.id);
+          setActiveSection((prev) => (prev === sec.id ? prev : sec.id));
           break;
         }
       }
     };
 
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    handleScroll(); // Initial check
+    const handleScroll = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(checkScroll);
+    };
 
-    return () => window.removeEventListener("scroll", handleScroll);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    checkScroll(); // Initial check
+
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
   }, []);
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {

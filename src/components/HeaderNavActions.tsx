@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { GithubIcon, LinkedinIcon } from "@/components/BrandIcons";
 import { FileText } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { supabase, ProfileSettings } from "@/lib/supabase";
+import { readCache, isCacheFresh, CACHE_KEYS } from "@/lib/cache";
 
 export default function HeaderNavActions() {
   const [resumeUrl, setResumeUrl] = useState<string>("https://srlbrzvdhxigwytveqdh.supabase.co/storage/v1/object/public/portfolio/uploads/b8il1h0bz1r.pdf");
@@ -12,6 +13,15 @@ export default function HeaderNavActions() {
 
   const fetchProfileSettings = async () => {
     try {
+      // 0. Check shared portfolio cache first to avoid duplicate Supabase queries
+      const cached = readCache<ProfileSettings>(CACHE_KEYS.profile)?.data;
+      if (cached) {
+        if (cached.resume_url) setResumeUrl(cached.resume_url.split('?')[0]);
+        if (cached.github) setGithubUrl(cached.github);
+        if (cached.linkedin) setLinkedinUrl(cached.linkedin);
+        if (isCacheFresh(CACHE_KEYS.profile)) return;
+      }
+
       // 1. Check local storage if in simulator or fallback
       const simProfileStr = typeof window !== "undefined" ? localStorage.getItem("sim_profile") : null;
       if (simProfileStr) {
