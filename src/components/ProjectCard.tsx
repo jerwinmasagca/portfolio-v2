@@ -82,11 +82,6 @@ export default function ProjectCard({ project, isHighlighted = true, onSelect }:
             : "border-white/5"
         }`}
       >
-        {/* Glowing top laser line when highlighted */}
-        {isHighlighted && (
-          <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_12px_rgba(6,182,212,1)] z-10 pointer-events-none" />
-        )}
-
         {/* Direct click overlay when not highlighted */}
         {!isHighlighted && (
           <button
@@ -102,17 +97,11 @@ export default function ProjectCard({ project, isHighlighted = true, onSelect }:
           <img
             src={displayImage}
             alt={project.title}
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
-
-          {/* Active Highlight Badge */}
-          {isHighlighted && (
-            <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold rounded-full bg-slate-950/80 backdrop-blur-md text-cyan-300 border border-cyan-400/50 shadow-[0_0_12px_rgba(6,182,212,0.4)] pointer-events-none">
-              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-              FEATURED
-            </div>
-          )}
         </div>
 
         {/* Content */}

@@ -7,16 +7,16 @@ import { Project, ProfileSettings, Experience, Education, Certification, Skill, 
 import {
   readCache, writeCache, isCacheFresh, dataChanged, CACHE_KEYS,
 } from "@/lib/cache";
-import SplineViewer from "@/components/SplineViewer";
 import ProjectCard from "@/components/ProjectCard";
 import ScrollReveal from "@/components/ScrollReveal";
+import ManilaTime from "@/components/ManilaTime";
+import LazySplineIframe from "@/components/LazySplineIframe";
 import {
   Mail, Calendar, MapPin, Phone, Award, BookOpen, Briefcase,
   ChevronRight, ChevronDown, ChevronLeft, FileText, ExternalLink,
   Clock, Send, Code, ShieldCheck, HeartPulse
 } from "lucide-react";
 import { GithubIcon, LinkedinIcon } from "@/components/BrandIcons";
-import { CyberAlert, Toast } from "@/lib/sweetalert";
 
 // Fallback data seeded with user projects, experience, and skills
 const FALLBACK_PROJECTS: Project[] = [
@@ -89,29 +89,17 @@ const FALLBACK_SKILLS: Skill[] = [
 
 export default function Home() {
   const [isWatercolor, setIsWatercolor] = useState(false);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [introMinTimePassed, setIntroMinTimePassed] = useState(false);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIntroMinTimePassed(true);
-    }, 2800); // Guarantees the intro plays for at least 2.8 seconds
-    return () => clearTimeout(timer);
-  }, []);
-
-  const showIntro = loading || !introMinTimePassed;
+  const [projects, setProjects] = useState<Project[]>(FALLBACK_PROJECTS);
+  const [loading, setLoading] = useState(false);
   const [contactForm, setContactForm] = useState({ name: "", email: "", message: "" });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
 
-  const [experiences, setExperiences] = useState<Experience[]>([]);
-  const [educationList, setEducationList] = useState<Education[]>([]);
-  const [skills, setSkills] = useState<Skill[]>([]);
-  const [timeStr, setTimeStr] = useState("");
+  const [experiences, setExperiences] = useState<Experience[]>(FALLBACK_EXPERIENCES);
+  const [educationList, setEducationList] = useState<Education[]>(FALLBACK_EDUCATION);
+  const [skills, setSkills] = useState<Skill[]>(FALLBACK_SKILLS);
 
-  // Autoplay Showcase Carousel States (rotating every 1 second)
-  const [activeSlide, setActiveSlide] = useState(0);
+  // Autoplay Showcase Carousel States
   const [selectedTag, setSelectedTag] = useState("All");
 
   const [profile, setProfile] = useState<ProfileSettings>({
@@ -136,8 +124,9 @@ export default function Home() {
     return () => observer.disconnect();
   }, []);
 
-  // Mouse movement tracker to feed CSS spotlight variables (throttled to rAF)
+  // Mouse movement tracker to feed CSS spotlight variables (throttled to rAF, skipped on touch devices)
   useEffect(() => {
+    if (window.matchMedia("(pointer: coarse)").matches) return;
     let rafId: number | null = null;
     const handleMouseMove = (e: MouseEvent) => {
       if (rafId !== null) return;
@@ -152,23 +141,6 @@ export default function Home() {
       window.removeEventListener("mousemove", handleMouseMove);
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
-  }, []);
-
-  // Clock Update
-  useEffect(() => {
-    const updateTime = () => {
-      const options: Intl.DateTimeFormatOptions = {
-        timeZone: "Asia/Manila",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: true
-      };
-      setTimeStr(new Intl.DateTimeFormat("en-US", options).format(new Date()));
-    };
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
   }, []);
 
   // ── Stale-While-Revalidate data fetching with localStorage cache ─────────
@@ -308,6 +280,8 @@ export default function Home() {
     setIsSubmitting(true);
     setSuccessMessage("");
 
+    const { CyberAlert } = await import("@/lib/sweetalert");
+
     try {
       // 1. Direct Web3Forms submission
       fetch("https://api.web3forms.com/submit", {
@@ -334,15 +308,15 @@ export default function Home() {
         throw new Error("Server response was not ok");
       }
 
-      CyberAlert.success("Transmission Sent!", "Thank you! Your message has been received & delivered to Jerwin.");
-      setSuccessMessage("Thank you! Transmission received & sent to Jerwin's email.");
+      CyberAlert.success("Message Sent", "Thank you! Your message has been received and delivered to Jerwin.");
+      setSuccessMessage("Thank you! Your message has been sent.");
       setContactForm({ name: "", email: "", message: "" });
     } catch (err: any) {
       console.warn("Could not send via /api/contact, falling back to direct database insert:", err);
       try {
         const { error } = await supabase.from("contacts").insert([contactForm]);
         if (error) throw error;
-        CyberAlert.success("Transmission Received!", "Thank you! Your message has been saved.");
+        CyberAlert.success("Message Received", "Thank you! Your message has been saved.");
         setSuccessMessage("Thank you! Message received.");
         setContactForm({ name: "", email: "", message: "" });
       } catch (dbErr: any) {
@@ -355,12 +329,12 @@ export default function Home() {
             ...contactForm
           });
           localStorage.setItem("sim_contacts", JSON.stringify(list));
-          CyberAlert.success("Transmission Saved!", "Message stored successfully.");
+          CyberAlert.success("Message Saved", "Message stored successfully.");
           setSuccessMessage("Message received.");
           setContactForm({ name: "", email: "", message: "" });
         } catch (storageErr) {
           console.error("Local storage fallback failed:", storageErr);
-          CyberAlert.error("Transmission Failed", "Could not send message. Please try emailing directly.");
+          CyberAlert.error("Message Failed", "Could not send message. Please try emailing directly.");
         }
       }
     } finally {
@@ -482,49 +456,7 @@ export default function Home() {
   return (
     <div className="flex flex-col min-h-screen text-white bg-transparent font-sans selection:bg-cyan-500/20 relative overflow-hidden">
 
-      {/* Cinematic "JM" Logo Intro Screen */}
-      <div 
-        className={`fixed inset-0 z-[999] bg-slate-950 flex flex-col items-center justify-center transition-all duration-[1200ms] ease-[cubic-bezier(0.76,0,0.24,1)] ${
-          showIntro ? "opacity-100 visible" : "opacity-0 invisible pointer-events-none scale-125"
-        }`}
-      >
-        <div className="relative flex flex-col items-center justify-center">
-          
-          {/* Logo & Rings Wrapper */}
-          <div className="relative flex items-center justify-center">
-            {/* Outer glowing sci-fi rings */}
-            <div className="absolute w-40 h-40 border-[1px] border-cyan-400/40 rounded-full animate-[spin_4s_linear_infinite] pointer-events-none" />
-            <div className="absolute w-48 h-48 border-[1px] border-dashed border-indigo-400/30 rounded-full animate-[spin_6s_linear_infinite_reverse] pointer-events-none" />
-            
-            {/* Main JM Emblem */}
-            <div className="relative w-32 h-32 rounded-full bg-slate-900/50 backdrop-blur-md flex items-center justify-center border-2 border-cyan-400/80 shadow-[0_0_40px_rgba(6,182,212,0.5)] overflow-hidden group">
-              {/* Animated Laser Scanline inside the logo */}
-              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-cyan-300/40 to-transparent w-full h-full animate-[shimmer_2s_infinite] -translate-y-full" />
-              
-              <span className="font-syne text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-br from-white to-cyan-400 drop-shadow-[0_0_10px_rgba(255,255,255,0.8)] z-10">
-                JM
-              </span>
-            </div>
-          </div>
-
-          {/* Typography Reveal */}
-          <div className="mt-8 overflow-hidden">
-            <h1 className="font-syne text-2xl tracking-[0.3em] font-bold text-white uppercase animate-[pulse_2s_ease-in-out_infinite]">
-              Jerwin <span className="text-cyan-400">Masagca</span>
-            </h1>
-          </div>
-          
-          {/* Subtitle / Loading indicator */}
-          <div className="mt-4 flex items-center gap-3">
-            <div className="w-12 h-[1px] bg-gradient-to-r from-transparent to-cyan-400/50" />
-            <span className="font-mono text-[10px] tracking-[0.4em] text-cyan-400/70 uppercase">
-              Initializing System
-            </span>
-            <div className="w-12 h-[1px] bg-gradient-to-l from-transparent to-cyan-400/50" />
-          </div>
-
-        </div>
-      </div>      {/* Living Liquid Pastel Mesh Canvas (Light Mode / Stripe Style) */}
+      {/* Living Liquid Pastel Mesh Canvas (Light Mode / Stripe Style) */}
       {isWatercolor && (
         <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden select-none bg-[#f8fafc]">
           {/* Subtle architectural dot grid texture */}
@@ -569,34 +501,26 @@ export default function Home() {
 
               {/* Left Column: Bio, Call-to-actions (Identity Focus) */}
               <div className="lg:col-span-7 space-y-6 text-left flex flex-col items-start">
-                {/* Available Badge */}
+                {/* Role */}
                 <ScrollReveal variant="fadeInDown" delay={0}>
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 text-xs font-semibold">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    {profile.availability_badge || "Available for Internships"}
-                  </div>
+                  <p className="text-xs sm:text-sm font-mono font-semibold text-cyan-400 uppercase tracking-[0.2em]">
+                    {profile.title}
+                  </p>
                 </ScrollReveal>
 
                 {/* Big Typography Intro */}
-                <ScrollReveal variant="fadeInUp" delay={100}>
+                <ScrollReveal variant="fadeInUp" delay={80}>
                   <h1 className="font-syne text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold tracking-tight leading-none text-white">
-                    Hi, I'm{" "}
+                    Hi, I&apos;m{" "}
                     <span className="bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-400 bg-clip-text text-transparent">
                       {profile.name || "Jerwin B. Masagca"}
                     </span>
                   </h1>
                 </ScrollReveal>
 
-                {/* Subtitle */}
-                <ScrollReveal variant="fadeInUp" delay={200}>
-                  <p className="text-xs sm:text-sm font-mono font-bold text-cyan-400 uppercase tracking-widest bg-cyan-500/5 border border-cyan-500/10 px-3 py-0.5 rounded-md">
-                    {profile.title}
-                  </p>
-                </ScrollReveal>
-
                 {/* Bio text */}
-                <ScrollReveal variant="fadeInUp" delay={300}>
-                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">
+                <ScrollReveal variant="fadeInUp" delay={160}>
+                  <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
                     {profile.bio}
                   </p>
                 </ScrollReveal>
@@ -634,74 +558,38 @@ export default function Home() {
                 </ScrollReveal>
               </div>
 
-              {/* Right Column: Profile Portrait Card with Futuristic Animated Border & Holographic Accents */}
+              {/* Right Column: Clean Framed Profile Portrait Card */}
               <div className="lg:col-span-5 flex justify-center lg:justify-end w-full">
-                <ScrollReveal variant="slideInRight" delay={200} duration={900}>
-                  <div className="relative group w-full max-w-[340px] md:max-w-[360px] profile-card-container rounded-[2rem] p-[2px] overflow-hidden">
+                <ScrollReveal variant="slideInRight" delay={150} duration={700}>
+                  <div className="relative group w-full max-w-[340px] md:max-w-[360px] rounded-[2rem] border border-white/10 hover:border-cyan-400/35 bg-slate-950/85 backdrop-blur-xl p-4 shadow-2xl transition-colors duration-300">
+                    {/* Portrait photo */}
+                    <div className="profile-photo-container relative w-full rounded-2xl overflow-hidden border border-white/10 bg-slate-900 group/photo">
+                      <Image
+                        src={profile.avatar_url || "/jerwin_gradpic.JPG"}
+                        alt={profile.name}
+                        width={340}
+                        height={340}
+                        priority
+                        unoptimized={(profile.avatar_url || "").startsWith("http")}
+                        className="absolute inset-0 w-full h-full object-cover group-hover/photo:scale-105 transition-transform duration-700 ease-out z-[1]"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent pointer-events-none z-[2]" />
+                    </div>
 
-                    {/* Animated Conic Gradient Border (Contained exactly in the rounded parent) */}
-                    <div className="absolute inset-[-150%] profile-border-glow -z-10 opacity-75 group-hover:opacity-100 transition-opacity duration-500" />
-
-                    {/* Main Card Container */}
-                    <div className="p-4 rounded-[1.85rem] bg-slate-950/90 backdrop-blur-xl border border-white/5 shadow-2xl flex flex-col justify-between relative overflow-hidden h-full">
-
-                      {/* Tech Corner Decorative Brackets */}
-                      <div className="absolute top-2 left-2 w-3 h-3 border-t-2 border-l-2 border-cyan-400/60 rounded-tl pointer-events-none" />
-                      <div className="absolute top-2 right-2 w-3 h-3 border-t-2 border-r-2 border-cyan-400/60 rounded-tr pointer-events-none" />
-                      <div className="absolute bottom-2 left-2 w-3 h-3 border-b-2 border-l-2 border-cyan-400/60 rounded-bl pointer-events-none" />
-                      <div className="absolute bottom-2 right-2 w-3 h-3 border-b-2 border-r-2 border-cyan-400/60 rounded-br pointer-events-none" />
-
-                      {/* Portrait photo box with holographic scanline */}
-                      <div className="profile-photo-container relative w-full rounded-2xl overflow-hidden border border-white/10 bg-slate-900 shadow-inner group/photo">
-                        <Image
-                          src={profile.avatar_url || "/jerwin_gradpic.JPG"}
-                          alt={profile.name}
-                          width={340}
-                          height={340}
-                          priority
-                          className="absolute inset-0 w-full h-full object-cover group-hover/photo:scale-105 transition-transform duration-700 ease-out z-[1]"
-                        />
-
-                        {/* Holographic Cyan Laser Scanline */}
-                        <div className="absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent profile-scanline pointer-events-none shadow-[0_0_12px_rgba(6,182,212,1)]" />
-
-                        {/* Dynamic Vignette & Lighting */}
-                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent pointer-events-none" />
-
-                        {/* Top-Right Badge: Identity Verified */}
-                        <div className="absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1 text-[9px] font-mono font-bold rounded-full bg-slate-950/70 backdrop-blur-md text-cyan-300 border border-cyan-400/30 shadow-lg">
-                          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
-                          VERIFIED
-                        </div>
-
-                        {/* Bottom-Left Status Pill */}
-                        <div className="absolute bottom-3 left-3 flex items-center gap-2 px-2.5 py-1 text-[9px] font-mono font-bold rounded-full bg-slate-950/80 backdrop-blur-md text-emerald-400 border border-emerald-500/30 shadow-lg">
-                          <span className="relative flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                          </span>
-                          SYSTEM ACTIVE
-                        </div>
+                    {/* Card bottom details */}
+                    <div className="pt-3.5 pb-1 px-1.5 flex justify-between items-center gap-3">
+                      <div className="space-y-1 min-w-0">
+                        <h3 className="font-syne text-sm font-bold text-white tracking-wide truncate">
+                          {profile.name || "Jerwin B. Masagca"}
+                        </h3>
+                        <p className="text-[10px] font-mono text-cyan-400 uppercase tracking-wider leading-none truncate">
+                          {profile.title}
+                        </p>
                       </div>
 
-                      {/* Card bottom details */}
-                      <div className="pt-3.5 pb-1 px-1.5 flex justify-between items-center">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <h3 className="font-syne text-sm font-bold text-white tracking-wide">
-                              {profile.name || "Jerwin B. Masagca"}
-                            </h3>
-                            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                          </div>
-                          <p className="text-[9px] font-mono font-semibold text-cyan-400 uppercase tracking-widest leading-none">
-                            {profile.title}
-                          </p>
-                        </div>
-
-                        <div className="text-[9px] font-mono text-slate-400 text-right space-y-0.5 bg-white/5 border border-white/5 px-2.5 py-1.5 rounded-xl">
-                          <div className="text-cyan-300 font-bold">QUEZON CITY // GMT+8</div>
-                          <div className="text-[8px] text-slate-500">{timeStr ? timeStr.split(" ")[0] : "--:--"} PHT</div>
-                        </div>
+                      <div className="text-[10px] font-mono text-slate-400 text-right space-y-0.5 flex-shrink-0">
+                        <div className="text-slate-200 font-semibold">Quezon City, PH</div>
+                        <div className="text-[9px] text-slate-400"><ManilaTime compact /> PHT</div>
                       </div>
                     </div>
                   </div>
@@ -720,14 +608,11 @@ export default function Home() {
             {/* Heading */}
             <ScrollReveal variant="fadeInUp">
               <div className="text-center space-y-3 max-w-3xl mx-auto">
-                <span className="text-xs font-mono font-bold text-cyan-400 uppercase tracking-widest bg-cyan-500/10 border border-cyan-500/15 px-3 py-1 rounded-full">
-                  Projects
-                </span>
                 <h2 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white">
                   Featured Work
                 </h2>
                 <p className="text-sm md:text-base text-slate-400 leading-relaxed">
-                  A gallery of systems, applications, and tools I have engineered. Filter by technology to inspect my work.
+                  Systems, applications, and tools I have built. Filter by technology to explore.
                 </p>
               </div>
             </ScrollReveal>
@@ -872,14 +757,11 @@ export default function Home() {
             {/* Heading */}
             <ScrollReveal variant="fadeInUp">
               <div className="text-center space-y-3 max-w-3xl mx-auto mb-16">
-                <span className="text-xs font-mono font-bold text-cyan-400 uppercase tracking-widest bg-cyan-500/10 border border-cyan-500/15 px-3 py-1 rounded-full">
-                  Timeline
-                </span>
                 <h2 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white">
-                  Journey & Credentials
+                  Experience &amp; Education
                 </h2>
                 <p className="text-sm md:text-base text-slate-400 leading-relaxed">
-                  A historical overview of my professional experience and academic background.
+                  My professional experience and academic background.
                 </p>
               </div>
             </ScrollReveal>
@@ -905,8 +787,8 @@ export default function Home() {
                     <ScrollReveal key={exp.id || idx} variant="fadeInUp" delay={150 + idx * 120} duration={800}>
                       <div className="relative group">
                         {/* Node circle */}
-                        <div className="absolute -left-[30px] top-1.5 w-4 h-4 rounded-full bg-slate-950 border-2 border-cyan-400 flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-[0_0_10px_rgba(6,182,212,0.3)]">
-                          <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                        <div className="absolute -left-[30px] top-1.5 w-3.5 h-3.5 rounded-full bg-slate-950 border-2 border-cyan-400 flex items-center justify-center">
+                          <div className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
                         </div>
 
                         <div className="space-y-3">
@@ -961,8 +843,8 @@ export default function Home() {
                     <ScrollReveal key={edu.id || idx} variant="fadeInUp" delay={200 + idx * 120} duration={800}>
                       <div className="relative group">
                         {/* Node circle */}
-                        <div className="absolute -left-[30px] top-1.5 w-4 h-4 rounded-full bg-slate-950 border-2 border-cyan-400 flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-[0_0_10px_rgba(6,182,212,0.3)]">
-                          <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                        <div className="absolute -left-[30px] top-1.5 w-3.5 h-3.5 rounded-full bg-slate-950 border-2 border-cyan-400 flex items-center justify-center">
+                          <div className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
                         </div>
 
                         <div className="space-y-3">
@@ -999,14 +881,11 @@ export default function Home() {
             {/* Heading */}
             <ScrollReveal variant="fadeInUp">
               <div className="text-center space-y-3 max-w-3xl mx-auto mb-16">
-                <span className="text-xs font-mono font-bold text-cyan-400 uppercase tracking-widest bg-cyan-500/10 border border-cyan-500/15 px-3 py-1 rounded-full">
-                  Arsenal
-                </span>
                 <h2 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white">
-                  Technical Expertise
+                  Technical Skills
                 </h2>
                 <p className="text-sm md:text-base text-slate-400 leading-relaxed">
-                  Programming languages, frameworks, systems, and tools I build with.
+                  Languages, frameworks, databases, and tools I work with.
                 </p>
               </div>
             </ScrollReveal>
@@ -1053,37 +932,21 @@ export default function Home() {
           <div className="mx-auto max-w-7xl w-full px-4 sm:px-6 lg:px-8">
             <ScrollReveal variant="fadeInUp">
               <div className="text-center space-y-3 max-w-4xl mx-auto mb-16">
-                <span className="text-xs font-mono font-bold text-cyan-400 uppercase tracking-widest bg-cyan-500/10 border border-cyan-500/15 px-3 py-1 rounded-full">
-                  Interactive Centerpiece
-                </span>
                 <h2 className="font-syne text-2xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white">
                   3D Robot Companion
                 </h2>
                 <p className="text-sm md:text-base text-slate-400 leading-relaxed max-w-2xl mx-auto">
-                  Explore an interactive 3D robot companion that tracks your cursor and responds to user interaction.
+                  Move your cursor across the canvas to interact with the 3D scene.
                 </p>
               </div>
             </ScrollReveal>
 
             <ScrollReveal variant="zoomIn" delay={150}>
               <div className="max-w-5xl mx-auto w-full h-[460px] sm:h-[500px] lg:h-[540px] relative rounded-3xl overflow-hidden border border-white/10 bg-slate-950/40 shadow-2xl group">
-                <div className="absolute top-4 left-4 z-20 flex items-center gap-2 bg-slate-950/80 border border-cyan-500/30 rounded-full px-3 py-1 text-[9px] font-mono text-cyan-300 font-bold pointer-events-none uppercase backdrop-blur-md shadow-lg">
-                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-                  3D ROBOT // LIVE
-                </div>
-
-                <iframe
+                <LazySplineIframe
                   src="https://my.spline.design/r4xbotlet39sworktogetherversion-jdIpYzWb4LqQdvkLbeG64nuy/"
-                  frameBorder="0"
-                  width="100%"
-                  height="100%"
-                  className="w-full h-full border-0 pointer-events-auto"
                   title="3D Robot Companion"
                 />
-
-                <div className="absolute bottom-4 right-4 z-20 flex items-center gap-2 text-[9px] text-cyan-300 font-mono font-bold tracking-wider pointer-events-none uppercase bg-slate-950/80 border border-cyan-500/30 px-3 py-1.5 rounded-full backdrop-blur-md shadow-lg">
-                  <span>Hover & Move Cursor Across Screen</span>
-                </div>
               </div>
             </ScrollReveal>
           </div>
@@ -1098,14 +961,11 @@ export default function Home() {
             {/* Heading */}
             <ScrollReveal variant="fadeInUp">
               <div className="text-center space-y-3 max-w-3xl mx-auto mb-16">
-                <span className="text-xs font-mono font-bold text-cyan-400 uppercase tracking-widest bg-cyan-500/10 border border-cyan-500/15 px-3 py-1 rounded-full">
-                  Connect
-                </span>
                 <h2 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white">
-                  Sync Connection
+                  Get in Touch
                 </h2>
                 <p className="text-sm md:text-base text-slate-400 leading-relaxed">
-                  Have an opportunity, project inquiry, or discussion? Send a direct transmission to my terminal.
+                  Have an opportunity, project inquiry, or question? Send me a message below.
                 </p>
               </div>
             </ScrollReveal>
@@ -1113,18 +973,14 @@ export default function Home() {
             {/* Content Grid: Clean 2-Column Layout */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch max-w-6xl mx-auto">
 
-              {/* Left Column: Terminal Info Card */}
+              {/* Left Column: Contact Info Card */}
               <div className="lg:col-span-5 flex flex-col justify-between glass-card p-8 rounded-3xl border border-white/10 bg-slate-950/40 backdrop-blur-xl shadow-2xl space-y-6">
                 <div>
-                  <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 text-[9px] font-mono font-bold uppercase tracking-wider mb-3">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    DIRECT TERMINAL SYNC
-                  </div>
                   <h3 className="font-syne text-2xl font-bold text-white tracking-tight">
-                    Let's Connect
+                    Let&apos;s Connect
                   </h3>
                   <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-                    Available for software engineering roles, full-stack internships, and technical collaborations.
+                    Open to software engineering roles, full-stack opportunities, and technical collaborations.
                   </p>
                 </div>
 
@@ -1134,7 +990,7 @@ export default function Home() {
                       <Mail className="h-5 w-5" />
                     </div>
                     <div>
-                      <div className="text-[9px] text-slate-500 font-mono font-semibold uppercase leading-none mb-1">E-Mail Address</div>
+                      <div className="text-[10px] text-slate-500 font-mono font-semibold uppercase leading-none mb-1">Email</div>
                       <a href={`mailto:${profile.email}`} className="text-sm font-semibold hover:text-cyan-400 transition-colors">
                         {profile.email}
                       </a>
@@ -1146,7 +1002,7 @@ export default function Home() {
                       <MapPin className="h-5 w-5" />
                     </div>
                     <div>
-                      <div className="text-[9px] text-slate-500 font-mono font-semibold uppercase leading-none mb-1">Base Location</div>
+                      <div className="text-[10px] text-slate-500 font-mono font-semibold uppercase leading-none mb-1">Location</div>
                       <div className="text-sm font-semibold">Quezon City, Metro Manila, Philippines</div>
                     </div>
                   </div>
@@ -1156,8 +1012,8 @@ export default function Home() {
                       <Clock className="h-5 w-5" />
                     </div>
                     <div>
-                      <div className="text-[9px] text-slate-500 font-mono font-semibold uppercase leading-none mb-1">Local Coordinates</div>
-                      <div className="text-sm font-semibold text-cyan-300">Manila (GMT+8) • {timeStr || "--:--"}</div>
+                      <div className="text-[10px] text-slate-500 font-mono font-semibold uppercase leading-none mb-1">Local Time</div>
+                      <div className="text-sm font-semibold text-cyan-300">Manila (GMT+8) • <ManilaTime /></div>
                     </div>
                   </div>
                 </div>
@@ -1193,10 +1049,10 @@ export default function Home() {
               <form onSubmit={handleContactSubmit} className="lg:col-span-7 flex flex-col justify-between glass-card p-8 rounded-3xl border border-white/10 bg-slate-950/40 backdrop-blur-xl shadow-2xl space-y-6">
                 <div>
                   <h3 className="font-syne text-xl font-bold text-white">
-                    Send Transmission
+                    Send a Message
                   </h3>
-                  <p className="text-xs text-slate-500 font-mono mt-1 uppercase">
-                    Direct Terminal Message
+                  <p className="text-xs text-slate-500 mt-1">
+                    I&apos;ll get back to you as soon as possible.
                   </p>
                 </div>
 
@@ -1226,13 +1082,13 @@ export default function Home() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] text-slate-400 font-mono font-bold uppercase tracking-wider">Transmission Details</label>
+                  <label className="text-[10px] text-slate-400 font-mono font-bold uppercase tracking-wider">Message</label>
                   <textarea
                     required
                     rows={5}
                     value={contactForm.message}
                     onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })}
-                    placeholder="Enter project specifications or inquiries here..."
+                    placeholder="Write your message here..."
                     className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/30 transition-all duration-300 resize-none"
                   />
                 </div>
@@ -1246,12 +1102,12 @@ export default function Home() {
                     {isSubmitting ? (
                       <>
                         <div className="w-4 h-4 border-2 border-slate-950/20 border-t-slate-950 rounded-full animate-spin" />
-                        <span>Transmitting...</span>
+                        <span>Sending...</span>
                       </>
                     ) : (
                       <>
                         <Send className="w-4 h-4" />
-                        <span>Send Transmission</span>
+                        <span>Send Message</span>
                       </>
                     )}
                   </button>
@@ -1267,11 +1123,11 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Footer info branding */}
-        <footer className="py-8 border-t border-white/5 bg-slate-950/20 text-center text-slate-500 font-mono text-[10px] uppercase tracking-wider">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex justify-between items-center">
-            <span>© 2026 {profile.name || "Jerwin B. Masagca"} // ALL SYSTEM NODE RIGHTS RESERVED</span>
-            <span>BUILT WITH NEXT.JS & SUPABASE</span>
+        {/* Footer */}
+        <footer className="py-8 border-t border-white/5 bg-slate-950/20 text-center text-slate-500 font-mono text-[11px] tracking-wide">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-2">
+            <span>© 2026 {profile.name || "Jerwin B. Masagca"}. All rights reserved.</span>
+            <span>Quezon City, Philippines</span>
           </div>
         </footer>
 
