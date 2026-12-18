@@ -15,8 +15,10 @@ function formatVideoUrl(url?: string): { type: "iframe" | "video" | null; url: s
 
   const trimmed = url.trim();
 
-  // 1. Google Drive link (e.g., https://drive.google.com/file/d/FILE_ID/view?usp=sharing)
-  const gdriveMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  // 1. Google Drive links (/file/d/ID, open?id=ID, uc?id=ID)
+  const gdriveMatch =
+    trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) ||
+    trimmed.match(/drive\.google\.com\/(?:open|uc)\?.*[?&]?id=([a-zA-Z0-9_-]+)/);
   if (gdriveMatch && gdriveMatch[1]) {
     return {
       type: "iframe",
@@ -24,8 +26,10 @@ function formatVideoUrl(url?: string): { type: "iframe" | "video" | null; url: s
     };
   }
 
-  // 2. YouTube links (e.g., https://www.youtube.com/watch?v=VIDEO_ID or https://youtu.be/VIDEO_ID)
-  const ytMatch = trimmed.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=))([\w-]{11})/);
+  // 2. YouTube links (watch, youtu.be, embed, shorts, live)
+  const ytMatch = trimmed.match(
+    /(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|shorts\/|live\/|watch\?v=|watch\?.+&v=))([\w-]{11})/
+  );
   if (ytMatch && ytMatch[1]) {
     return {
       type: "iframe",
@@ -42,7 +46,25 @@ function formatVideoUrl(url?: string): { type: "iframe" | "video" | null; url: s
     };
   }
 
-  // 4. Default to standard HTML5 video (Supabase Storage, MP4, WebM, Streamable)
+  // 4. Loom links
+  const loomMatch = trimmed.match(/loom\.com\/(?:share|embed)\/([a-zA-Z0-9]+)/);
+  if (loomMatch && loomMatch[1]) {
+    return {
+      type: "iframe",
+      url: `https://www.loom.com/embed/${loomMatch[1]}`,
+    };
+  }
+
+  // 5. Streamable links
+  const streamableMatch = trimmed.match(/streamable\.com\/(?:e\/)?([a-zA-Z0-9]+)/);
+  if (streamableMatch && streamableMatch[1]) {
+    return {
+      type: "iframe",
+      url: `https://streamable.com/e/${streamableMatch[1]}`,
+    };
+  }
+
+  // 6. Default to standard HTML5 video (Supabase Storage, MP4, WebM)
   return {
     type: "video",
     url: trimmed,
