@@ -23,9 +23,9 @@ export default function ScrollReveal({
   children,
   variant = "fadeInUp",
   delay = 0,
-  duration = 700,
+  duration = 950,
   className = "",
-  threshold = 0.15,
+  threshold = 0.12,
 }: ScrollRevealProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [isVisible, setIsVisible] = useState(false);
@@ -41,7 +41,7 @@ export default function ScrollReveal({
           observer.unobserve(element);
         }
       },
-      { threshold, rootMargin: "0px 0px -50px 0px" }
+      { threshold, rootMargin: "0px 0px -30px 0px" }
     );
 
     observer.observe(element);
