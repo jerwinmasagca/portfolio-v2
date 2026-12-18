@@ -159,27 +159,14 @@ body::before {
   animation: fadeIn 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Premium Noise & Dot Matrix Backgrounds */
-body::after {
-  content: "";
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  opacity: 0.015;
-  z-index: 9999;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
-}
-
+/* Lightweight static dot matrix (no per-frame background-position repaint or full-screen feTurbulence filter) */
 .bg-dot-grid {
   position: fixed;
   inset: 0;
   background-image: radial-gradient(rgba(6, 182, 212, 0.04) 1px, transparent 0);
   background-size: 28px 28px;
-  animation: gridDrift 6s linear infinite;
   z-index: 0;
+  contain: strict;
 }
 
 .bg-dot-grid-highlight {
@@ -187,12 +174,12 @@ body::after {
   inset: 0;
   background-image: radial-gradient(rgba(6, 182, 212, 0.45) 1.5px, transparent 0);
   background-size: 28px 28px;
-  animation: gridDrift 6s linear infinite;
   z-index: 1;
   /* Mask it around the cursor position with a radial gradient */
   mask-image: radial-gradient(circle 160px at var(--mouse-x, 0px) var(--mouse-y, 0px), black 10%, rgba(0, 0, 0, 0.45) 50%, transparent 100%);
   -webkit-mask-image: radial-gradient(circle 160px at var(--mouse-x, 0px) var(--mouse-y, 0px), black 10%, rgba(0, 0, 0, 0.45) 50%, transparent 100%);
   pointer-events: none;
+  contain: strict;
 }
 
 .mouse-spotlight {
@@ -213,94 +200,94 @@ body::after {
   }
 }
 
-/* Floating Ambient Glow Orbs - Liquid Mesh Gradient Animations */
+/* Floating Ambient Glow Orbs - GPU-composited transform-only animations (no border-radius repaint) */
 .glow-orb-1 {
   position: fixed;
   top: -10%;
   left: -10%;
-  width: 55vw;
-  height: 55vw;
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.35) 0%, rgba(8, 145, 178, 0.12) 50%, transparent 80%);
-  filter: blur(85px);
+  width: 50vw;
+  height: 50vw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(6, 182, 212, 0.32) 0%, rgba(8, 145, 178, 0.12) 48%, transparent 75%);
+  filter: blur(55px);
   z-index: 0;
   pointer-events: none;
-  animation: morph1 3.5s ease-in-out infinite alternate;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  animation: morph1 8s ease-in-out infinite alternate;
 }
 
 .glow-orb-2 {
   position: fixed;
   bottom: -15%;
   right: -10%;
-  width: 65vw;
-  height: 65vw;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.28) 0%, rgba(79, 70, 229, 0.08) 50%, transparent 80%);
-  filter: blur(95px);
+  width: 58vw;
+  height: 58vw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.26) 0%, rgba(79, 70, 229, 0.08) 48%, transparent 75%);
+  filter: blur(60px);
   z-index: 0;
   pointer-events: none;
-  animation: morph2 4.5s ease-in-out infinite alternate;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  animation: morph2 10s ease-in-out infinite alternate;
 }
 
 .glow-orb-3 {
   position: fixed;
   top: 25%;
   left: 15%;
-  width: 60vw;
-  height: 60vw;
-  background: radial-gradient(circle, rgba(236, 72, 153, 0.24) 0%, rgba(219, 39, 119, 0.06) 50%, transparent 80%);
-  filter: blur(90px);
+  width: 52vw;
+  height: 52vw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(236, 72, 153, 0.22) 0%, rgba(219, 39, 119, 0.06) 48%, transparent 75%);
+  filter: blur(55px);
   z-index: 0;
   pointer-events: none;
-  animation: morph3 4s ease-in-out infinite alternate;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  animation: morph3 9s ease-in-out infinite alternate;
 }
 
 @keyframes morph1 {
   0% {
-    transform: translate(0px, 0px) scale(1);
-    border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%;
+    transform: translate3d(0px, 0px, 0) scale(1);
   }
 
   50% {
-    transform: translate(150px, 120px) scale(1.2);
-    border-radius: 70% 30% 52% 48% / 60% 40% 60% 40%;
+    transform: translate3d(120px, 90px, 0) scale(1.12);
   }
 
   100% {
-    transform: translate(-100px, 90px) scale(0.9);
-    border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%;
+    transform: translate3d(-80px, 70px, 0) scale(0.92);
   }
 }
 
 @keyframes morph2 {
   0% {
-    transform: translate(0px, 0px) scale(1);
-    border-radius: 70% 30% 52% 48% / 60% 40% 60% 40%;
+    transform: translate3d(0px, 0px, 0) scale(1);
   }
 
   50% {
-    transform: translate(-180px, -90px) scale(0.8);
-    border-radius: 40% 60% 30% 70% / 40% 50% 50% 60%;
+    transform: translate3d(-140px, -70px, 0) scale(0.88);
   }
 
   100% {
-    transform: translate(90px, -150px) scale(1.15);
-    border-radius: 70% 30% 52% 48% / 60% 40% 60% 40%;
+    transform: translate3d(80px, -110px, 0) scale(1.1);
   }
 }
 
 @keyframes morph3 {
   0% {
-    transform: translate(0px, 0px) scale(1);
-    border-radius: 50% 50% 50% 50%;
+    transform: translate3d(0px, 0px, 0) scale(1);
   }
 
   50% {
-    transform: translate(120px, -130px) scale(1.25);
-    border-radius: 30% 70% 70% 30% / 50% 30% 70% 50%;
+    transform: translate3d(100px, -100px, 0) scale(1.15);
   }
 
   100% {
-    transform: translate(-100px, 100px) scale(0.9);
-    border-radius: 50% 50% 50% 50%;
+    transform: translate3d(-80px, 80px, 0) scale(0.92);
   }
 }
 
