@@ -61,6 +61,25 @@ export function isCacheFresh(key: string): boolean {
 }
 
 /**
+ * Notify same-tab listeners, other browser tabs, and Next.js server ISR cache
+ * so admin updates (profile, resume, projects, etc.) reflect immediately.
+ */
+function broadcastCacheInvalidation(keys: string[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem("portfolio_cache_version", String(Date.now()));
+    window.dispatchEvent(
+      new CustomEvent("portfolio-cache-updated", { detail: { keys } })
+    );
+  } catch {
+    // ignore storage errors
+  }
+
+  // Trigger on-demand Next.js ISR revalidation for "/" in the background
+  fetch("/api/revalidate", { method: "POST" }).catch(() => {});
+}
+
+/**
  * Invalidate (remove) one or more cache keys.
  * Call this from the admin panel after saves/deletes.
  */
@@ -69,6 +88,7 @@ export function invalidateCache(...keys: string[]): void {
   for (const key of keys) {
     localStorage.removeItem(CACHE_PREFIX + key);
   }
+  broadcastCacheInvalidation(keys);
 }
 
 /**
@@ -82,6 +102,7 @@ export function invalidateAllCache(): void {
     if (k?.startsWith(CACHE_PREFIX)) toRemove.push(k);
   }
   toRemove.forEach((k) => localStorage.removeItem(k));
+  broadcastCacheInvalidation(["all"]);
 }
 
 /**
